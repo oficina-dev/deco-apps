@@ -128,6 +128,11 @@ export interface CommonProps {
    * @description The URL of the page, used to override URL from request
    */
   pageHref?: string;
+  /**
+   * @hide true
+   * @description Page of the list, starting at 0. For loaders that read a list page by page. A list of ids does not paginate.
+   */
+  page?: number;
 }
 
 /**
@@ -152,6 +157,18 @@ const isQueryList = (p: any): p is QueryProps =>
 // deno-lint-ignore no-explicit-any
 const isProductIDList = (p: any): p is ProductIDProps =>
   Array.isArray(p.ids) && p.ids.length > 0;
+
+/**
+ * 0 unless the props ask for a later page, so that anything else (missing, NaN,
+ * negative, a string) behaves as no page. Never read from the URL: the page of
+ * the visitor's PLP is not the page of a shelf. The fetch and the cache key both
+ * read it from here, so they cannot disagree.
+ */
+const pageOf = (props: Props["props"]): number =>
+  !isProductIDList(props) && Number.isSafeInteger(props.page) &&
+    (props.page as number) > 0
+    ? props.page as number
+    : 0;
 
 const fromProps = ({ props }: Props, ctx: AppContext) => {
   const hideUnavailableItems = (p: CommonProps) =>
@@ -236,7 +253,7 @@ const loader = async (
     ctx.defaultSegment?.cultureInfo ?? "pt-BR";
 
   const { selectedFacets, ...args } = fromProps({ props }, ctx);
-  const params = withDefaultParams({ ...args, locale });
+  const params = withDefaultParams({ ...args, page: pageOf(props), locale });
   const facets = withDefaultFacets(selectedFacets, ctx);
 
   const { products: vtexProducts } = await vcsDeprecated
@@ -399,6 +416,12 @@ export const cacheKey = (
   ) {
     const productIds = [props.ids ?? []].sort();
     params.append("productids", productIds.join(","));
+  }
+
+  // Only past the first page, so the keys of a list without `page` are unchanged.
+  const page = pageOf(props);
+  if (page > 0) {
+    params.append("page", page.toString());
   }
 
   url.searchParams.forEach((value, key) => {
