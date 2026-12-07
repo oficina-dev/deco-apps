@@ -99,3 +99,9 @@ Deno.test("a veto where empty is plausible does not warn", () => {
 Deno.test("an empty listing that is stored does not warn", () => {
   assertEquals(decide(EMPTY, props, request("/camisa")).warnings, 0);
 });
+
+Deno.test("a query that is not a string does not throw", () => {
+  // An invoke body can carry a number where the type says string.
+  const numeric = { ...props, query: 123 as unknown as string };
+  assertEquals(decide(EMPTY, numeric, request("/live/invoke")).cached, false);
+});

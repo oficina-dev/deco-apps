@@ -191,8 +191,10 @@ const pageOf = (props: Props, url: URL) => {
 const fullTextQueryOf = (props: Props, url: URL) =>
   props.query ?? url.searchParams.get("q") ?? "";
 
+// `String`: an invoke's JSON body can carry a `query` that is not a
+// string (`"query": 123`), which the type does not stop at runtime.
 const isCachedSearchTerm = (term: string, ctx: AppContext) =>
-  (ctx.cachedSearchTerms ?? []).includes(term.toLowerCase());
+  (ctx.cachedSearchTerms ?? []).includes(String(term).toLowerCase());
 
 const searchArgsOf = (props: Props, url: URL, ctx: AppContext) => {
   const hideUnavailableItems = props.hideUnavailableItems ??
