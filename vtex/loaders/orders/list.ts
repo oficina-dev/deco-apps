@@ -6,6 +6,11 @@ export interface Props {
   clientEmail: string;
   page?: string;
   per_page?: string;
+  /**
+   * @description Also return the latest orders saved on the customer's profile,
+   * so an order placed minutes ago is listed before the order index catches up.
+   */
+  includeProfileLastPurchases?: boolean;
 }
 
 /**
@@ -18,16 +23,26 @@ export default async function loader(
   ctx: AppContext,
 ): Promise<Userorderslist> {
   const { vcsDeprecated } = ctx;
-  const { clientEmail, page = "0", per_page = "15" } = props;
+  const {
+    clientEmail,
+    page = "0",
+    per_page = "15",
+    includeProfileLastPurchases,
+  } = props;
   const { cookie } = parseCookie(req.headers, ctx.account);
+
+  // includeProfileLastPurchases is missing from the generated OpenAPI types,
+  // so it rides in a variable; the client appends every defined key.
+  const searchParams = {
+    clientEmail,
+    page,
+    per_page,
+    includeProfileLastPurchases,
+  };
 
   const ordersResponse = await vcsDeprecated
     ["GET /api/oms/user/orders"](
-      {
-        clientEmail,
-        page,
-        per_page,
-      },
+      searchParams,
       {
         headers: {
           cookie,
