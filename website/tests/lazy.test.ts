@@ -1,7 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { context } from "@deco/deco";
-import { loader } from "./Lazy.tsx";
-import type { AppContext } from "../../mod.ts";
+import { loader } from "../sections/Rendering/Lazy.tsx";
+import type { AppContext } from "../mod.ts";
 
 const EAGER_ONLY = "site/sections/EagerOnly.tsx";
 const PLAIN = "site/sections/Plain.tsx";
