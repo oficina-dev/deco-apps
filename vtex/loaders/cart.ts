@@ -4,6 +4,7 @@ import {
   getCheckoutVtexCookie,
   hasDifferentMarketingData,
   parseCookie,
+  utmiPageOf,
 } from "../utils/orderForm.ts";
 import {
   getOrderFormIdFromBag as getCheckoutVtexCookieFromBag,
@@ -131,7 +132,7 @@ const loader = async (
       utmSource: utm_source || cart.marketingData?.utmSource,
       utmMedium: utm_medium || cart.marketingData?.utmMedium,
       utmiCampaign: utmi_campaign || cart.marketingData?.utmiCampaign,
-      utmiPage: utmi_page || cart.marketingData?.utmiPage,
+      utmiPage: utmi_page || utmiPageOf(cart.marketingData),
       utmiPart: utmi_part || cart.marketingData?.utmiPart,
       marketingTags: cart.marketingData?.marketingTags,
       coupon: cart.marketingData?.coupon,
@@ -161,8 +162,11 @@ const loader = async (
           );
         return forceHttpsOnAssets((await result.json()) as OrderForm);
       } catch (error) {
-        // This marketingData write only ECHOES attribution VTEX already stored on
-        // the orderForm (it is a no-op on success). VTEX rejects it with 400
+        // This marketingData write echoes the attribution read just above, but it
+        // is NOT harmless: VTEX replaces the whole attachment, so a coupon applied
+        // between the read and this write is dropped without an error. Hence it
+        // only runs when hasDifferentMarketingData sees a real change. VTEX rejects
+        // it with 400
         // CHK0038 when a matched campaign audience injects a null marketingTag
         // (known issue: marketingtags-with-null-value-when-campaign-audience-is-
         // matched). A failed attribution side-write must NOT break the whole cart,
