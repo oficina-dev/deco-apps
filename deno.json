@@ -38,6 +38,7 @@
     "@deco/deco": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/mod.ts",
     "@deco/deco/web": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/mod.web.ts",
     "@deco/deco/blocks": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/blocks/mod.ts",
+    "@deco/deco/engine": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/engine/mod.ts",
     "@deco/deco/hooks": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/hooks/mod.ts",
     "@deco/deco/o11y": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/observability/mod.ts",
     "@deco/deco/utils": "https://cdn.jsdelivr.net/gh/oficina-dev/deco-runtime@65e9abbc154e9279ee79fe4702433731988a439e/utils/mod.ts",
