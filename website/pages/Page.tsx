@@ -33,10 +33,11 @@ const ONEDOLLAR_STATIC_SCRIPT = Deno.env.get("ONEDOLLAR_STATIC_SCRIPT");
 // Deco Analytics, gated the same way its predecessor is, for the same reason: enabling a
 // collector is a fleet decision, not something to configure per site in the CMS.
 //
-// ON BY DEFAULT, like ONEDOLLAR_ENABLED: set "false" to turn it off. The collector drops
-// events from a host it has no registration for, so a site collects once it is registered.
+// OFF BY DEFAULT in this fork (upstream #1694 turned it on): a new collector on every
+// page is a consent (LGPD) and request-cost decision for Oficina, not a library default.
+// Set "true" to turn it on.
 const DECO_ANALYTICS_ENABLED =
-  Deno.env.get("DECO_ANALYTICS_ENABLED") !== "false";
+  Deno.env.get("DECO_ANALYTICS_ENABLED") === "true";
 // Empty means same-origin, which is the first-party path and the default we want. Set it
 // only for a site that is not behind our CDN.
 const DECO_ANALYTICS_ORIGIN = Deno.env.get("DECO_ANALYTICS_ORIGIN") ?? "";
