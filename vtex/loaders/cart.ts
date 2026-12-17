@@ -4,6 +4,7 @@ import {
   getCheckoutVtexCookie,
   hasDifferentMarketingData,
   parseCookie,
+  utmiPageOf,
 } from "../utils/orderForm.ts";
 import {
   getOrderFormIdFromBag as getCheckoutVtexCookieFromBag,
@@ -131,7 +132,7 @@ const loader = async (
       utmSource: utm_source || cart.marketingData?.utmSource,
       utmMedium: utm_medium || cart.marketingData?.utmMedium,
       utmiCampaign: utmi_campaign || cart.marketingData?.utmiCampaign,
-      utmiPage: utmi_page || cart.marketingData?.utmiPage,
+      utmiPage: utmi_page || utmiPageOf(cart.marketingData),
       utmiPart: utmi_part || cart.marketingData?.utmiPart,
       marketingTags: cart.marketingData?.marketingTags,
       coupon: cart.marketingData?.coupon,
@@ -142,23 +143,44 @@ const loader = async (
       hasDifferentMarketingData(cart.marketingData, marketingData)
     ) {
       const expectedOrderFormSections = DEFAULT_EXPECTED_SECTIONS;
-      const result = await vcsDeprecated
-        ["POST /api/checkout/pub/orderForm/:orderFormId/attachments/:attachment"](
-          {
-            orderFormId: cart.orderFormId,
-            attachment: "marketingData",
-            sc: segment?.payload.channel,
-          },
-          {
-            body: { expectedOrderFormSections, ...marketingData },
-            headers: {
-              accept: "application/json",
-              "content-type": "application/json",
-              cookie: withOrderFormIdCookie,
+      try {
+        const result = await vcsDeprecated
+          ["POST /api/checkout/pub/orderForm/:orderFormId/attachments/:attachment"](
+            {
+              orderFormId: cart.orderFormId,
+              attachment: "marketingData",
+              sc: segment?.payload.channel,
             },
-          },
-        );
-      return forceHttpsOnAssets((await result.json()) as OrderForm);
+            {
+              body: { expectedOrderFormSections, ...marketingData },
+              headers: {
+                accept: "application/json",
+                "content-type": "application/json",
+                cookie: withOrderFormIdCookie,
+              },
+            },
+          );
+        return forceHttpsOnAssets((await result.json()) as OrderForm);
+      } catch (error) {
+        // This marketingData write echoes the attribution read just above, but it
+        // is NOT harmless: VTEX replaces the whole attachment, so a coupon applied
+        // between the read and this write is dropped without an error. Hence it
+        // only runs when hasDifferentMarketingData sees a real change. VTEX rejects
+        // it with 400
+        // CHK0038 when a matched campaign audience injects a null marketingTag
+        // (known issue: marketingtags-with-null-value-when-campaign-audience-is-
+        // matched). A failed attribution side-write must NOT break the whole cart,
+        // so serve the already-fetched cart instead of letting the error bubble.
+        // Do NOT sanitize/strip marketingTags to "fix" this: overwriting VTEX's
+        // marketingData drops the promotion trigger — it hurt sales and was
+        // reverted (PR #352). The campaign tags stay intact on the server cart.
+        logger.warn("marketingData attribution re-POST failed", {
+          orderFormId: cart.orderFormId,
+          error: error instanceof Error ? error.message : String(error),
+          reqUrl: req.url,
+        });
+        return forceHttpsOnAssets(cart);
+      }
     }
   }
 
