@@ -51,7 +51,7 @@ Deno.test("toProduct: every variant carries the product's category and cluster p
   );
 });
 
-Deno.test("toProduct: reads both Intelligent Search backends the same way", () => {
+Deno.test("toProduct: reads any Intelligent Search origin the same way", () => {
   const searchProduct = (origin: string) =>
     ({
       ...product,
@@ -74,6 +74,7 @@ Deno.test("toProduct: reads both Intelligent Search backends the same way", () =
 
   const out = read("intsch");
   assertEquals(out, read("intelligent-search"));
+  assertEquals(read("a-future-origin"), out);
   assertEquals(
     out.additionalProperty
       ?.filter((x) => x.name === "cluster" && x.description === "highlight")

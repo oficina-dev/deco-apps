@@ -68,12 +68,17 @@ const isLegacySku = (sku: LegacySkuVTEX | SkuVTEX): sku is LegacySkuVTEX =>
   typeof (sku as LegacySkuVTEX).variations?.[0] === "string" ||
   !!(sku as LegacySkuVTEX).Videos;
 
+// `origin` values VTEX Intelligent Search has sent; the newer backend sends
+// "intsch" with the same payload.
+const INTELLIGENT_SEARCH_ORIGINS = new Set(["intelligent-search", "intsch"]);
+
+// Intelligent Search sends `productClusters` as an array of `{ id, name }`; the
+// legacy catalog sends a map. The shape check covers an origin not listed above.
 const isLegacyProduct = (
   product: ProductVTEX | LegacyProductVTEX,
 ): product is LegacyProductVTEX =>
-  product.origin !== "intelligent-search" &&
-  // VTEX's newer search backend: same payload, different origin.
-  (product.origin as string) !== "intsch";
+  !INTELLIGENT_SEARCH_ORIGINS.has(product.origin ?? "") &&
+  !Array.isArray(product.productClusters);
 
 const getProductGroupURL = (
   origin: string,
