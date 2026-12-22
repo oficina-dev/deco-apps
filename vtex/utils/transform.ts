@@ -70,7 +70,10 @@ const isLegacySku = (sku: LegacySkuVTEX | SkuVTEX): sku is LegacySkuVTEX =>
 
 const isLegacyProduct = (
   product: ProductVTEX | LegacyProductVTEX,
-): product is LegacyProductVTEX => product.origin !== "intelligent-search";
+): product is LegacyProductVTEX =>
+  product.origin !== "intelligent-search" &&
+  // VTEX's newer search backend: same payload, different origin.
+  (product.origin as string) !== "intsch";
 
 const getProductGroupURL = (
   origin: string,
