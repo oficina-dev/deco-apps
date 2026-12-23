@@ -50,3 +50,35 @@ Deno.test("toProduct: every variant carries the product's category and cluster p
     ["Linho"],
   );
 });
+
+Deno.test("toProduct: reads any Intelligent Search origin the same way", () => {
+  const searchProduct = (origin: string) =>
+    ({
+      ...product,
+      origin,
+      productClusters: [
+        { id: "10", name: "Verão" },
+        { id: "11", name: "Novo" },
+      ],
+      clusterHighlights: [{ id: "11", name: "Novo" }],
+      specificationGroups: [],
+      properties: [],
+    }) as unknown as Parameters<typeof toProduct>[0];
+  const read = (origin: string) => {
+    const p = searchProduct(origin);
+    return toProduct(p, p.items[0], 0, {
+      baseUrl: "https://example.com",
+      priceCurrency: "BRL",
+    });
+  };
+
+  const out = read("intsch");
+  assertEquals(out, read("intelligent-search"));
+  assertEquals(read("a-future-origin"), out);
+  assertEquals(
+    out.additionalProperty
+      ?.filter((x) => x.name === "cluster" && x.description === "highlight")
+      .map((x) => [x.propertyID, x.value]),
+    [["11", "Novo"]],
+  );
+});
