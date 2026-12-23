@@ -17,6 +17,7 @@ import {
 import {
   getSegmentCacheKeyWithoutUTM,
   getSegmentFromBag,
+  keyUrlOf,
   withSegmentCookie,
 } from "../../utils/segment.ts";
 import { pageTypesFromUrl } from "../../utils/intelligentSearch.ts";
@@ -42,6 +43,8 @@ import type {
 import { getFirstItemAvailable } from "../legacy/productListingPage.ts";
 import PLPDefaultPath from "../paths/PLPDefaultPath.ts";
 import { redirect } from "@deco/deco";
+import type { LoaderModule } from "@deco/deco/blocks";
+import { logger } from "@deco/deco/o11y";
 /** this type is more friendly user to fuzzy type that is 0, 1 or auto. */
 export type LabelledFuzzy = "automatic" | "disabled" | "enabled";
 /**
@@ -82,10 +85,17 @@ export const mapLabelledFuzzyToFuzzy = (
       return;
   }
 };
+/**
+ * URL params that still say something the props block above did not already say.
+ *
+ * `page` is deliberately absent: `pageOf` already resolved it into the key, and
+ * echoing the raw value on top splits one page in two — the storefront renders
+ * page 1 with no `?page` while its own client-side pagination asks for the same
+ * page as `?page=1`.
+ */
 const ALLOWED_PARAMS = new Set([
   "ps",
   "sort",
-  "page",
   "o",
   "q",
   "fuzzy",
@@ -159,6 +169,33 @@ export interface Props {
    */
   simulationBehavior?: SimulationBehavior;
 }
+/**
+ * The page the fetch will actually ask for. Shared with `cacheKey`: the URL is
+ * 1-based (and configurable through `pageOffset`) while the API is 0-based, so a
+ * key that took the raw `?page` would hand page 0 the entry of page 1 whenever
+ * the two happen to normalise onto the same number.
+ */
+const pageOf = (props: Props, url: URL) => {
+  const offset = props.pageOffset ?? 1;
+  const fromUrl = url.searchParams.get("page");
+
+  return props.page ??
+    Math.min(fromUrl ? Number(fromUrl) - offset : 0, VTEX_MAX_PAGES - offset);
+};
+
+/**
+ * The full-text term the request asks for, before any path-derived fallback:
+ * the `query` prop — set by a listing block in the CMS or by an invoker such as
+ * the storefront's instant search or the app — else the URL's `q`.
+ */
+const fullTextQueryOf = (props: Props, url: URL) =>
+  props.query ?? url.searchParams.get("q") ?? "";
+
+// `String`: an invoke's JSON body can carry a `query` that is not a
+// string (`"query": 123`), which the type does not stop at runtime.
+const isCachedSearchTerm = (term: string, ctx: AppContext) =>
+  (ctx.cachedSearchTerms ?? []).includes(String(term).toLowerCase());
+
 const searchArgsOf = (props: Props, url: URL, ctx: AppContext) => {
   const hideUnavailableItems = props.hideUnavailableItems ??
     ctx.advancedConfigs?.hideUnavailableItems;
@@ -167,15 +204,8 @@ const searchArgsOf = (props: Props, url: URL, ctx: AppContext) => {
     props.simulationBehavior || "default";
   const countFromSearchParams = url.searchParams.get("PS");
   const count = Number(countFromSearchParams ?? props.count ?? 12);
-  const query = props.query ?? url.searchParams.get("q") ?? "";
-  const currentPageoffset = props.pageOffset ?? 1;
-  const page = props.page ??
-    Math.min(
-      url.searchParams.get("page")
-        ? Number(url.searchParams.get("page")) - currentPageoffset
-        : 0,
-      VTEX_MAX_PAGES - currentPageoffset,
-    );
+  const query = fullTextQueryOf(props, url);
+  const page = pageOf(props, url);
   const sort = (url.searchParams.get("sort")) ??
     LEGACY_TO_IS[url.searchParams.get("O") ?? ""] ??
     props.sort ??
@@ -278,7 +308,7 @@ const loader = async (
 ): Promise<ProductListingPage | null> => {
   const { vcsDeprecated } = ctx;
   const { url: baseUrl } = req;
-  const url = new URL(props.pageHref || baseUrl);
+  const url = keyUrlOf(props.pageHref, req);
   const segment = getSegmentFromBag(ctx);
   const currentPageoffset = props.pageOffset ?? 1;
   const { selectedFacets: baseSelectedFacets, page, ...args } = searchArgsOf(
@@ -374,7 +404,7 @@ const loader = async (
       )
       .catch(console.error);
   }
-  const { products: vtexProducts, pagination, recordsFiltered } =
+  const { products: vtexProducts, pagination, recordsFiltered, searchId } =
     productsResult;
   const facets = selectPriceFacet(facetsResult.facets, selectedFacets);
   // Transform VTEX product format into schema.org's compatible format
@@ -428,6 +458,7 @@ const loader = async (
       records: recordsFiltered,
       recordPerPage: pagination.perPage,
       pageTypes: allPageTypes.map(parsePageType),
+      searchId: searchId || undefined,
     },
     sortOptions,
     seo: pageTypesToSeo(
@@ -439,10 +470,9 @@ const loader = async (
 };
 export const cache = "stale-while-revalidate";
 export const cacheKey = (props: Props, req: Request, ctx: AppContext) => {
-  const url = new URL(props.pageHref || req.url);
+  const url = keyUrlOf(props.pageHref, req);
   const searchTerm = url.searchParams.get("q");
-  const cachedSearchTerms = ctx.cachedSearchTerms ?? [];
-  if (searchTerm && !cachedSearchTerms.includes(searchTerm.toLowerCase())) {
+  if (searchTerm && !isCachedSearchTerm(searchTerm, ctx)) {
     return null;
   }
 
@@ -463,7 +493,7 @@ export const cacheKey = (props: Props, req: Request, ctx: AppContext) => {
   const params = new URLSearchParams([
     ["query", props.query ?? ""],
     ["count", (props.count || url.searchParams.get("count") || 12).toString()],
-    ["page", (props.page ?? url.searchParams.get("page") ?? 1).toString()],
+    ["page", pageOf(props, url).toString()],
     ["sort", props.sort ?? url.searchParams.get("sort") ?? ""],
     ["fuzzy", props.fuzzy ?? url.searchParams.get("fuzzy") ?? ""],
     [
@@ -486,15 +516,83 @@ export const cacheKey = (props: Props, req: Request, ctx: AppContext) => {
       url.searchParams.get("simulationBehavior") || props.simulationBehavior ||
       "default",
     ],
+    // Both change the payload — priceFacets adds the price facets (see the
+    // fselected branch), similars attaches isSimilarTo to every product — and
+    // neither is reachable from the URL. Since the loader cache is now keyed by
+    // the module, two callers of this same loader are separated by nothing but
+    // this key, so every prop that changes the result has to be in it.
+    ["priceFacets", (props.priceFacets ?? false).toString()],
+    ["similars", (props.similars ?? false).toString()],
+    // Renames the last pageType from the product's collection, so it changes the
+    // breadcrumb this payload carries. One PLP block in this storefront turns it
+    // on and the others leave it off.
+    ["useCollectionName", (props.useCollectionName ?? false).toString()],
   ]);
   url.searchParams.forEach((value, key) => {
     if (!ALLOWED_PARAMS.has(key.toLowerCase()) && !isFilterParam(key)) {
       return;
     }
+    // Case is preserved on purpose, even though the test above is
+    // case-insensitive. The loader reads `PS` and `O` uppercase and `q`
+    // lowercase, all case-sensitive, and none of the three is echoed by the
+    // props block above — so folding `?PS=24` onto `?ps=24` would hand one page
+    // size the other's entry. `?PAGE=1` keeping its own entry is a wasted hit;
+    // folding these would be wrong data.
     params.append(key, value);
   });
   params.sort();
-  url.search = params.toString();
+
+  // Props echoed above repeat through the URL — `?page=1` yields `page=1&page=1`
+  // where its absence yields `page=1` — which is two keys for one state. Only
+  // identical adjacent pairs collapse, so a genuine repeat with different values
+  // (filter.colors=azul&filter.colors=verde) survives: a dedup, not a `set`.
+  const pairs = params.toString().split("&");
+  url.search = pairs.filter((pair, i) => pair !== pairs[i - 1]).join("&");
+
   return url.href;
+};
+/**
+ * Keeps a full-text search that found no products out of the loader cache.
+ * Intelligent Search sometimes answers a popular term empty for a moment;
+ * cached, that one answer became "not found" for every shopper on the pod
+ * asking for the term. Uncached, only the requests that shared that call see
+ * it, and when it comes from the background revalidation the previous listing
+ * keeps being served while the cache engine retains it.
+ *
+ * Scope: the result has no products and the request has a full-text term,
+ * from `fullTextQueryOf` — the `query` prop, else the URL's `q` (from
+ * `pageHref` or the request). That includes listing blocks that pin a `query`
+ * in the CMS to build a page (a "Linho" or "Jeans" landing page): nothing
+ * tells a block's `query` apart from an invoker's search, so an empty one is
+ * not stored either and each request asks Intelligent Search again. Stored as
+ * before: a listing without a term (an empty category or collection resolved
+ * from the path or from `selectedFacets`), and a term read from the path
+ * (`/camisa`), which only the loader's page-type lookup can tell apart.
+ *
+ * The runtime asks only when it would store the result, so a term outside
+ * `cachedSearchTerms` in the URL's `q` (`cacheKey` returns null) never gets
+ * here. Each veto of a `cachedSearchTerms` term on its first page without
+ * selected facets logs a warning: such a term is expected to have products.
+ * Other vetoes are not logged — a page past the end, a facet combination
+ * with no match, a typo typed into instant search are empty for real.
+ */
+export const shouldCache: NonNullable<
+  LoaderModule<Props, AppContext, ProductListingPage | null>["shouldCache"]
+> = (result, props, req, ctx) => {
+  if (!result || result.products.length > 0) return true;
+
+  const url = keyUrlOf(props.pageHref, req);
+  const term = fullTextQueryOf(props, url);
+  if (!term) return true;
+
+  const isUnfilteredFirstPage = pageOf(props, url) === 0 &&
+    mergeFacets(props.selectedFacets ?? [], filtersFromURL(url)).length === 0;
+  if (isCachedSearchTerm(term, ctx) && isUnfilteredFirstPage) {
+    logger.warn("Intelligent Search answered a cached search term empty", {
+      term,
+      recordsFiltered: result.pageInfo.records,
+    });
+  }
+  return false;
 };
 export default loader;

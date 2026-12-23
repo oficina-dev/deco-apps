@@ -33,10 +33,9 @@ const ONEDOLLAR_STATIC_SCRIPT = Deno.env.get("ONEDOLLAR_STATIC_SCRIPT");
 // Deco Analytics, gated the same way its predecessor is, for the same reason: enabling a
 // collector is a fleet decision, not something to configure per site in the CMS.
 //
-// OFF BY DEFAULT, unlike ONEDOLLAR_ENABLED which is on unless explicitly "false". A new
-// collector that turns itself on everywhere the moment this ships would start collecting
-// from sites nobody has registered, and every one of those events would resolve to no site
-// and be dropped — a lot of requests bought for nothing.
+// OFF BY DEFAULT in this fork (upstream #1694 turned it on): a new collector on every
+// page is a consent (LGPD) and request-cost decision for Oficina, not a library default.
+// Set "true" to turn it on.
 const DECO_ANALYTICS_ENABLED =
   Deno.env.get("DECO_ANALYTICS_ENABLED") === "true";
 // Empty means same-origin, which is the first-party path and the default we want. Set it
@@ -188,8 +187,14 @@ export const loader = async (
 ) => {
   const url = new URL(req.url);
   const devMode = url.searchParams.has("__d");
+  // Behind a proxy (e.g. a CDN-level A/B worker fetching `<site>.deco.site`),
+  // the public hostname arrives in `x-forwarded-host`, not in the request URL.
+  // Chained proxies join values with ", ": the first one is the client-facing host.
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]
+    .trim().toLowerCase();
+  const host = forwardedHost || url.host;
   const unindexedDomain = noIndexedDomains.some((domain) =>
-    url.origin.includes(domain)
+    host.includes(domain)
   );
   const global = ctx.global || [];
   const resolvedGlobals = await Promise.all(

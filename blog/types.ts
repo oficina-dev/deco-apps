@@ -19,12 +19,18 @@ export interface Author {
   avatar?: ImageWidget;
   jobTitle?: string;
   company?: string;
+  url?: string;
 }
 
 export interface Category {
   name: string;
   slug: string;
   description?: string;
+  /**
+   * @title Parent category
+   * @description Slug of the parent category. Leave empty for a root category.
+   */
+  parentSlug?: string;
   /**
    * @title Sections
    * @label hidden
@@ -44,6 +50,11 @@ export interface BlogPost {
    * @title Alt text for the image
    */
   alt?: string;
+  /**
+   * @title Mobile image
+   * @description Optional mobile-optimized version of the main image. Served below 768px. Falls back to the main image when empty.
+   */
+  mobileImage?: ImageWidget;
   /**
    * @widget blog
    * @collection authors
@@ -67,7 +78,7 @@ export interface BlogPost {
   slug: string;
   /**
    * @title Status
-   * @description Publication status. Anything other than `published` is kept out of listings and never indexed. Posts with no status are treated as published.
+   * @description Publication status. A post is live with no status, as `published`, or as `scheduled` once its scheduled date has passed. Any other post (a draft, a `scheduled` post before its date, or any other status) is kept out of listings and never indexed, and its page only renders with `?draft=true` in the URL.
    */
   status?: PostStatus;
   /**
@@ -88,6 +99,7 @@ export interface BlogPost {
    */
   sections?: Section[];
   /**
+   * @deprecated Will be removed in a future release.
    * @title Carousel in post content
    * @description add a carousel in the middle of the post. Must be implemented in frontEnd
    */
@@ -118,8 +130,9 @@ export interface BlogPost {
 /**
  * Publication status of a post. `published` (or an absent value, for legacy
  * posts) renders on the live site; `scheduled` renders once its
- * `scheduledDatetime` has passed; every other value keeps the post out of
- * listings and out of the index.
+ * `scheduledDatetime` has passed. Until then, and for every other value, the
+ * post is kept out of listings and out of the index, and its own page only
+ * renders in a `?draft=true` preview.
  *
  * `generating` and `awaiting_review` are written by the autonomous-blog agent
  * while a post is still being produced, which is why the checks below are
@@ -206,6 +219,11 @@ export interface Publisher {
 export interface BlogPostPage {
   "@type": "BlogPostPage";
   post: BlogPost;
+  /**
+   * @title Category path
+   * @description Ancestor chain of the post's primary category, root first.
+   */
+  categories?: Category[] | null;
   seo?: Seo | null;
 }
 
@@ -223,10 +241,16 @@ export interface BlogPostListingPage {
   category?: Category | null;
   /** @title Categories */
   categories?: Category[] | null;
+  /**
+   * @title Category path
+   * @description Ancestor chain of the active category, root first.
+   */
+  categoryPath?: Category[] | null;
   pageInfo: PageInfo;
   seo: Seo;
 }
 
+/** @deprecated Will be removed in a future release. */
 export interface ImageCarousel {
   banners?: Banner[];
   description?: string;
